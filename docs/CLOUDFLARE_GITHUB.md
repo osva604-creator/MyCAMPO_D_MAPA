@@ -21,3 +21,11 @@ La cuenta de Cloudflare debe ser la del propietario que va a administrar el siti
 ## Bloqueo actual
 
 El conector GitHub disponible permite leer repositorios y enviar cambios a repos existentes, pero no crear repositorios. El navegador integrado no está disponible en esta sesión. Cuando el repo privado exista, pasar su URL para subir esta copia y seguir con la conexión de Pages.
+## Publicación automática con GitHub Actions
+
+El workflow `.github/workflows/deploy-cloudflare-pages.yml` construye la PWA y despliega `dist` en Cloudflare Pages cada vez que cambia `main`. Antes del primer despliegue, crear en la cuenta de Cloudflare un proyecto Pages llamado `mycampo-mapa` y agregar estos secretos en **GitHub → Settings → Secrets and variables → Actions**:
+
+- `CLOUDFLARE_ACCOUNT_ID`: identificador de la cuenta Cloudflare.
+- `CLOUDFLARE_API_TOKEN`: token de cuenta con permiso **Cloudflare Pages: Edit**.
+
+El token queda en los secretos del repositorio y el workflow solo publica desde `main`. También puede iniciarse manualmente desde la pestaña **Actions**. Esta vía de GitHub Actions usa Direct Upload; el dashboard del proyecto Pages debe crearse primero en la cuenta del usuario.
