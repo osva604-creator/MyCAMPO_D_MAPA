@@ -1,0 +1,1 @@
+{"name":"@mycampo/map-module","version":"0.1.0","type":"module","types":"./src/index.d.ts","exports":{".":{"types":"./src/index.d.ts","import":"./src/index.jsx"},"./style.css":"./src/map.css","./gis":"./src/gis.js","./geometry":"./src/geometry.js"},"peerDependencies":{"react":"^18.3.1","leaflet":"^1.9.4"}}

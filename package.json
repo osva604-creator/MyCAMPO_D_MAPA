@@ -1,0 +1,39 @@
+{
+  "name": "mycampo-mapa",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/map-module",
+    "apps/pwa",
+    "apps/host-demo"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @mycampo/map-pwa",
+    "dev:host": "npm run dev --workspace @mycampo/map-host-demo",
+    "build": "npm run build --workspace @mycampo/map-pwa && npm run build --workspace @mycampo/map-host-demo",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tmcw/togeojson": "7.1.3",
+    "@turf/area": "7.4.0",
+    "fflate": "0.8.3",
+    "idb": "^8.0.4",
+    "leaflet": "1.9.4",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "7.18.4",
+    "shpjs": "6.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "fake-indexeddb": "^6.2.9",
+    "jsdom": "^30.1.2",
+    "tailwindcss": "^4.1.0",
+    "vite": "^6.1.0",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.0.4"
+  }
+}
