@@ -1,9 +1,14 @@
-# GitHub Actions y Cloudflare Worker
+# GitHub y Cloudflare Worker
 
-El repositorio de origen es `osva604-creator/MyCAMPO_D_MAPA`, rama `main`. El nombre no distingue mayúsculas y minúsculas en GitHub; corresponde al destino `osva604-creator/mycampo-d-mapa` informado por el Worker `mycampo-d-mapa`.
+El repositorio conectado al Worker `mycampo-d-mapa` es `osva604-creator/MyCAMPO_D_MAPA`, rama `main`. GitHub no distingue mayúsculas y minúsculas en el nombre del repositorio.
 
-La PWA compila en `dist/` desde la raíz. `wrangler.jsonc` configura esa carpeta como assets estáticos y resuelve rutas de la PWA con el fallback de una sola página. El demo de integración se compila en `apps/host-demo/dist/` y no se publica.
+Cloudflare Workers Builds debe usar la raíz `/`, con estos comandos:
 
-El workflow `.github/workflows/deploy-cloudflare-worker.yml` instala el lockfile, compila la PWA, comprueba el manifiesto y el service worker y despliega con `wrangler deploy --config wrangler.jsonc`. Configurá `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` como secretos de Actions. El token necesita permiso de edición de Workers Scripts. También se puede publicar localmente con `npm run deploy` tras autenticar Wrangler.
+- Build: `npm run build --workspace @mycampo/map-pwa`
+- Deploy: `npx wrangler deploy --config wrangler.jsonc`
 
-No hay credenciales en el frontend ni en Git. El deployment independiente de Cloudflare Pages ya no se usa para este Worker.
+El build produce la PWA en `dist/`, y `wrangler.jsonc` publica esos assets con fallback de aplicación de una sola página. El demo de integración se compila en `apps/host-demo/dist/` para verificar el montaje del módulo; esa salida no se publica en el Worker.
+
+El Worker está conectado directamente al repositorio mediante Workers Builds. Wrangler puede publicar desde una terminal autenticada con `npm run deploy`. Las credenciales de Cloudflare se guardan en el panel o en el entorno de ejecución; nunca en el frontend ni en Git.
+
+La integración con Cloudflare Pages ya no se usa para este Worker.
