@@ -72,3 +72,9 @@ En PWA HTTPS, conceder permiso GPS y registrar en primer plano; comprobar puntos
 ## Respaldo local
 
 Desde la interfaz se puede descargar un archivo `mycampo-mapa-respaldo-AAAA-MM-DD.json` con formato versionado (`mycampo-mapa-backup`, versión 1), fecha de exportación, ámbito de origen y registros del adaptador activo. Se excluyen borradores del editor y consentimiento interno; los recorridos siempre se serializan como privados. La restauración/importación del respaldo queda pendiente.
+
+## Historial de labores desde Google Drive
+
+El punto de integración es el adaptador del host: `adapters.storage.list(context)` puede combinar los registros locales con una lectura de historial, y `adapters.sync.sync({context, records})` puede actualizar capas desde el backend que controle el host. El paquete no accede directamente a Google Drive y no debe recibir credenciales de Drive.
+
+Para sumar el historial de **Plantación**, **Pulverización con dron** y **Pulverización con máquinas**, incorporar un adaptador del host que normalice las hojas de cálculo a registros GeoJSON con ámbito de organización/equipo, fecha, tipo de labor, lote y atributos de origen. Antes de conectar la carpeta compartida, la oficina debe confirmar el acceso autorizado, los nombres y tipos de columnas, los identificadores de lote y cómo se versionan las planillas. Hasta validar esos archivos y permisos, no hay conexión ni importación automática. Conservar `ID_UNICO` como atributo del registro al importar y exportar KMZ ayuda a reconciliar los lotes con ese historial.

@@ -1,31 +1,9 @@
-# GitHub + Cloudflare Pages
+# GitHub Actions y Cloudflare Worker
 
-## Estado
+El repositorio de origen es `osva604-creator/MyCAMPO_D_MAPA`, rama `main`. El nombre no distingue mayúsculas y minúsculas en GitHub; corresponde al destino `osva604-creator/mycampo-d-mapa` informado por el Worker `mycampo-d-mapa`.
 
-El código está preparado para alojarse como sitio estático. La PWA compila en la carpeta `dist` de la raíz del repositorio. El proyecto `MyCAMPO Mapa` creado en ChatGPT Sites tiene un repositorio Git propio; no es una conexión con la cuenta personal de Cloudflare.
+La PWA compila en `dist/` desde la raíz. `wrangler.jsonc` configura esa carpeta como assets estáticos y resuelve rutas de la PWA con el fallback de una sola página. El demo de integración se compila en `apps/host-demo/dist/` y no se publica.
 
-## Conectar el repositorio
+El workflow `.github/workflows/deploy-cloudflare-worker.yml` instala el lockfile, compila la PWA, comprueba el manifiesto y el service worker y despliega con `wrangler deploy --config wrangler.jsonc`. Configurá `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` como secretos de Actions. El token necesita permiso de edición de Workers Scripts. También se puede publicar localmente con `npm run deploy` tras autenticar Wrangler.
 
-1. Crear en GitHub un repositorio privado llamado `MyCAMPO_Mapa_Cloudflare` bajo la cuenta `osva604-creator`.
-2. Subir la rama `main` de este proyecto.
-3. En el dashboard de Cloudflare, abrir **Workers & Pages → Create application → Pages → Connect to Git** y autorizar la instalación de Cloudflare para ese repositorio.
-4. Configurar el build:
-   - Rama de producción: `main`
-   - Directorio raíz: `/`
-   - Comando de build: `npm ci && npm run build --workspace @mycampo/map-pwa`
-   - Directorio de salida: `dist`
-5. Guardar y desplegar. Cloudflare Pages publicará automáticamente cada nuevo push a `main` y podrá crear previews para otras ramas.
-
-La cuenta de Cloudflare debe ser la del propietario que va a administrar el sitio. No compartas tokens en el repositorio ni en el chat; la integración GitHub de Pages gestiona la autorización desde el dashboard.
-
-## Bloqueo actual
-
-El conector GitHub disponible permite leer repositorios y enviar cambios a repos existentes, pero no crear repositorios. El navegador integrado no está disponible en esta sesión. Cuando el repo privado exista, pasar su URL para subir esta copia y seguir con la conexión de Pages.
-## Publicación automática con GitHub Actions
-
-El workflow `.github/workflows/deploy-cloudflare-pages.yml` construye la PWA y despliega `dist` en Cloudflare Pages cada vez que cambia `main`. Antes del primer despliegue, crear en la cuenta de Cloudflare un proyecto Pages llamado `mycampo-mapa` y agregar estos secretos en **GitHub → Settings → Secrets and variables → Actions**:
-
-- `CLOUDFLARE_ACCOUNT_ID`: identificador de la cuenta Cloudflare.
-- `CLOUDFLARE_API_TOKEN`: token de cuenta con permiso **Cloudflare Pages: Edit**.
-
-El token queda en los secretos del repositorio y el workflow solo publica desde `main`. También puede iniciarse manualmente desde la pestaña **Actions**. Esta vía de GitHub Actions usa Direct Upload; el dashboard del proyecto Pages debe crearse primero en la cuenta del usuario.
+No hay credenciales en el frontend ni en Git. El deployment independiente de Cloudflare Pages ya no se usa para este Worker.

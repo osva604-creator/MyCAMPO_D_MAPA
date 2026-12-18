@@ -30,8 +30,9 @@ export default function LeafletMap({records,baseLayer,center,drawing,onMapClick,
         if(Number.isFinite(record.last_latitude)&&Number.isFinite(record.last_longitude))L.circleMarker([record.last_latitude,record.last_longitude],{radius:7,color,fillOpacity:.9}).on('click',event=>{L.DomEvent.stopPropagation(event);latest.current.onSelect?.(record);}).addTo(group);
         continue;
       }
-      if(!record.geometry)continue;
-      L.geoJSON(record.geometry,{style:{color:record.color||'#15803d',fillOpacity:.18},pointToLayer:(_feature,position)=>L.circleMarker(position,{radius:8,color:record.color||'#15803d',fillOpacity:.85})}).on('click',event=>{L.DomEvent.stopPropagation(event);latest.current.onSelect?.(record);}).addTo(group);
+      const geometry=record.geometry||record.result_geometry;
+      if(!geometry)continue;
+      L.geoJSON(geometry,{style:{color:record.color||'#15803d',fillOpacity:.18},pointToLayer:(_feature,position)=>L.circleMarker(position,{radius:8,color:record.color||'#15803d',fillOpacity:.85})}).on('click',event=>{L.DomEvent.stopPropagation(event);latest.current.onSelect?.(record);}).addTo(group);
     }
     if(drawing?.length){L.polyline(drawing.map(point=>[point[1],point[0]]),{color:'#d97706',weight:4}).addTo(group);drawing.forEach((point,index)=>L.circleMarker([point[1],point[0]],{radius:8,color:index===0?'#15803d':'#d97706',fillColor:index===0?'#dcfce7':'white',fillOpacity:1}).addTo(group));}
   },[records,drawing]);

@@ -22,6 +22,7 @@ export function gisFeatures(data) {
       if (!source?.coordinates) throw Error('El archivo no contiene geometrías válidas.');
       const parts = source.type === 'MultiPolygon' ? source.coordinates.map(coordinates => ({type:'Polygon', coordinates})) : [source];
       const props = feature.properties || {};
+      const idUnicoEntry = Object.entries(props).find(([key]) => key.toLocaleUpperCase('en') === 'ID_UNICO');
       const description = Object.entries(props).filter(([key]) => !['name','nombre'].includes(key.toLowerCase()))
         .map(([key,value]) => `${key}: ${typeof value === 'object' ? JSON.stringify(value) : value ?? ''}`).join('\n');
       if (description.length > 3000) throw Error('Un elemento supera los 3000 caracteres de atributos.');
@@ -30,7 +31,7 @@ export function gisFeatures(data) {
         const geometry = {...part, coordinates:coordinates(part.coordinates)};
         const area_ha = validateGeometry(geometry);
         const title = props.name || props.nombre || `Importado ${result.length + 1}`;
-        result.push({id:crypto.randomUUID(),kind:geometry.type==='Point'?'point':'parcel',geometry,
+        result.push({id:crypto.randomUUID(),...(idUnicoEntry?.[1]!=null?{ID_UNICO:String(idUnicoEntry[1])}:{}),kind:geometry.type==='Point'?'point':'parcel',geometry,
           name:String(title).slice(0,110) + (parts.length > 1 ? ` · ${index+1}` : ''),description,area_ha,created_at:new Date().toISOString()});
         if (result.length > 100) throw Error('Importá hasta 100 elementos por archivo.');
       }
@@ -76,7 +77,8 @@ export function polygonKmz(feature) {
   if (feature.geometry.type !== 'Polygon') throw Error('Elegí un polígono para compartir.');
   const rings=feature.geometry.coordinates.map((ring,index)=>`<${index?'inner':'outer'}BoundaryIs><LinearRing><coordinates>${ring.map(point=>`${point[0]},${point[1]},0`).join(' ')}</coordinates></LinearRing></${index?'inner':'outer'}BoundaryIs>`).join('');
   const title=`${feature.name} · ${hectares.toFixed(2)} ha`;
-  const kml=`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${safeName(title)}</name><Placemark><name>${safeName(title)}</name><description>${safeName(feature.description)}</description><ExtendedData><Data name="Superficie (ha)"><value>${hectares.toFixed(4)}</value></Data></ExtendedData><Polygon>${rings}</Polygon></Placemark></Document></kml>`;
+  const idUnico=feature.ID_UNICO==null?'':`<Data name="ID_UNICO"><value>${safeName(feature.ID_UNICO)}</value></Data>`;
+  const kml=`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${safeName(title)}</name><Placemark><name>${safeName(title)}</name><description>${safeName(feature.description)}</description><ExtendedData><Data name="Superficie (ha)"><value>${hectares.toFixed(4)}</value></Data>${idUnico}</ExtendedData><Polygon>${rings}</Polygon></Placemark></Document></kml>`;
   const bytes=zipSync({'doc.kml':strToU8(kml)});
   return new File([bytes],`${title.replace(/[<>:"/\\|?*\u0000-\u001f]/g,'-')}.kmz`,{type:'application/vnd.google-earth.kmz'});
 }
