@@ -4,3 +4,5 @@ coverage/
 .vite/
 npm-debug.log*
 /dist/
+.env*
+!.env.example

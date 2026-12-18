@@ -14,7 +14,7 @@ const argentinaDate=value=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Ar
 
 /** Public map module: no router, auth client, environment variables, or service worker ownership. */
 export function MapModule({context={user:direct,organization:null,permissions:{view:true,edit:true,manageParcels:true}},adapters={},onNavigate}){
- const scopeKey=JSON.stringify([context.user?.id,context.organization?.id,context.teamId??null]);
+ const scopeKey=JSON.stringify([context.user?.id,context.organization?.id,context.teamId??null,context.permissions]);
  return <MapModuleInstance key={scopeKey} context={context} adapters={adapters} onNavigate={onNavigate}/>;
 }
 
@@ -23,8 +23,8 @@ function MapModuleInstance({context,adapters}){
  const contextKey=JSON.stringify(context);
  const mapStorage=useMemo(()=>({
   list:()=>storage.list(context),
-  save:record=>storage.save(record,context),
-  remove:id=>storage.remove(id,context),
+  save:record=>{if(!context.permissions?.edit)throw new Error('No tenés permiso para modificar este mapa.');return storage.save(record,context);},
+  remove:id=>{if(!context.permissions?.edit)throw new Error('No tenés permiso para modificar este mapa.');return storage.remove(id,context);},
  }),[storage,contextKey]);
  const location=adapters.location||geo;
  const sharing=adapters.sharing||{share:shareFile};
@@ -36,6 +36,7 @@ function MapModuleInstance({context,adapters}){
  const [busy,setBusy]=useState(false),[drawing,setDrawing]=useState(null),[draft,setDraft]=useState(null);
  const [track,setTrack]=useState(null),[type,setType]=useState('perimeter'),[width,setWidth]=useState('');
  const [gpsConsent,setGpsConsent]=useState(false),[tilesUnavailable,setTilesUnavailable]=useState(false);
+ const [laborHistory,setLaborHistory]=useState([]),[laborHistoryError,setLaborHistoryError]=useState('');
  const [online,setOnline]=useState(navigator.onLine),[center,setCenter]=useState(null),[ready,setReady]=useState(false);
  const [placingPoint,setPlacingPoint]=useState(false);
  const watch=useRef(null),watchGeneration=useRef(0),trackRef=useRef(null),trackWrites=useRef(Promise.resolve()),restored=useRef(false);
@@ -63,7 +64,7 @@ function MapModuleInstance({context,adapters}){
   const interrupted=rows.find(row=>row.kind==='track'&&row.status==='active');
   if(interrupted){
    const paused={...interrupted,status:'paused',active_since:null,interrupted_at:new Date().toISOString(),interruption_reason:'La app se cerró o perdió el proceso; se recuperó sin asumir continuidad GPS.'};
-   await mapStorage.save(paused);
+   if(permissions.edit)await mapStorage.save(paused);
    updateTrack(paused);
   }
   const savedDraft=rows.find(row=>row.id==='__map-editor-draft__');
@@ -205,12 +206,19 @@ function MapModuleInstance({context,adapters}){
   setMessage(`Respaldo JSON descargado · ${rows.length} registros.`);
  };
  const historyRecords=useMemo(()=>records.filter(record=>record.kind!=='track'||argentinaDate(record.started_at)===historyDate),[records,historyDate]);
+ useEffect(()=>{
+  let current=true;setLaborHistory([]);setLaborHistoryError('');
+  if(selected?.kind==='parcel'&&selected.ID_UNICO&&adapters.history?.listByLot){
+   adapters.history.listByLot(selected.ID_UNICO,context).then(rows=>{if(current)setLaborHistory(rows||[]);}).catch(reason=>{if(current)setLaborHistoryError(reason.message||'No se pudo consultar el historial de labores.');});
+  }
+  return()=>{current=false;};
+ },[selected?.id,selected?.ID_UNICO,adapters.history,contextKey]);
  const activeRecords=useMemo(()=>historyRecords.filter(record=>layers[record.kind]!==false),[historyRecords,layers]);
  if(!permissions.view)return <section className="panel"><h1>Mapa</h1><p>No tenés permiso para ver este mapa.</p></section>;
 
  return <main className="map-shell">
   <header className="map-header"><div><h1><MapPinned size={25}/> Mapa</h1><p>{context.organization?.name||'Dispositivo local'} · {context.user?.name||'Cuenta local'}</p></div><span className="local-pill">{context.organization?'Modo de integración':'Modo local · privado'}</span></header>
-  <div className="map-status" role="status">{online?'Con conexión':'Sin conexión'} · {records.length} registros locales · {records.filter(record=>record.pending).length} pendientes locales {adapters.sync?.sync&&<button className="sync-link" disabled={!online||busy||!permissions.edit} onClick={()=>doAction(async()=>{const result=await adapters.sync.sync({context,records});for(const row of result.records||[])await mapStorage.save(row);await refresh();setMessage(`${result.pending??0} operaciones pendientes de sincronización.`);},true)}>· Sincronizar</button>}</div>
+  <div className="map-status" role="status">{online?'Con conexión':'Sin conexión'} · {records.length} registros cargados · {records.filter(record=>record.pending).length} pendientes locales {adapters.sync?.sync&&<button className="sync-link" disabled={!online||busy||!permissions.edit} onClick={()=>doAction(async()=>{const result=await adapters.sync.sync({context,records});for(const row of result.records||[])await mapStorage.save(row);await refresh();setMessage(`${result.pending??0} operaciones pendientes de sincronización.`);},true)}>· Sincronizar</button>}</div>
   <div className="tool-row"><button className="btn-secondary" disabled={busy} onClick={()=>doAction(exportBackup)}><Download size={16}/> Descargar respaldo JSON</button></div>
   {(!online||tilesUnavailable)&&<p className="offline-note">El mapa base necesita internet. Podés seguir midiendo y consultar los registros guardados.</p>}
   {error&&<p role="alert" className="notice error">{error}</p>}{message&&<p role="status" className="notice success">{message}</p>}
@@ -229,7 +237,7 @@ function MapModuleInstance({context,adapters}){
   </section>
   <div className="map-workspace"><div className="map-layer-picker"><label>Mapa base<select value={base} onChange={event=>setBase(event.target.value)}><option value="satellite">Satélite</option><option value="terrain">Calles y relieve</option></select></label><details><summary>Capas visibles</summary>{[['parcel','Lotes'],['point','Puntos'],['track','Recorridos']].map(([key,label])=><label key={key} className="layer-check"><input type="checkbox" checked={layers[key]} onChange={event=>setLayers(value=>({...value,[key]:event.target.checked}))}/>{label}</label>)}</details></div><LeafletMap records={[...activeRecords,...(draft?.items||[])]} baseLayer={base} center={center} drawing={drawing} onMapClick={onMapClick} onSelect={setSelected} onTilesUnavailable={setTilesUnavailable}/></div>
   <section className="panel"><div className="history-heading"><h2>Registros e historial</h2><label className="form-label">Fecha de recorridos<input className="form-input" type="date" value={historyDate} onChange={event=>event.target.value&&setHistoryDate(event.target.value)}/></label></div>{!records.length&&<p>Aún no hay registros. Importá una capa o iniciá una medición.</p>}<ul className="record-list">{historyRecords.map(record=><li key={record.id}><button onClick={()=>setSelected(record)}><strong>{record.name||`Recorrido ${new Date(record.started_at||record.created_at).toLocaleDateString('es-AR')}`}</strong><span>{record.kind==='track'?`Recorrido ${record.status} · ${record.measurement_type==='labor'?'labor':'perímetro'} · ${record.samples?.length||0} posiciones`:record.kind==='parcel'?`Lote · ${(record.area_ha||validateGeometry(record.geometry)).toFixed(2)} ha`:'Punto'} · {record.kind==='track'?'privado':record.visibility||'privado'}</span></button></li>)}</ul></section>
-  {selected&&<aside className="map-feature-popup"><div className="popup-head"><div><h2>{selected.name||'Recorrido'}</h2><p>{selected.kind} · {selected.visibility||'privado'}</p></div><button className="map-popup-close" onClick={()=>setSelected(null)} aria-label="Cerrar">×</button></div>{selected.geometry&&selected.kind==='parcel'&&<p>Superficie estimada: {validateGeometry(selected.geometry).toFixed(2)} ha</p>}{selected.crop&&<p>Cultivo: {selected.crop}</p>}{selected.season&&<p>Campaña: {selected.season}</p>}{selected.description&&<pre>{selected.description}</pre>}{selected.ID_UNICO&&<p>ID_UNICO: {selected.ID_UNICO}</p>}{selected.kind==='track'&&<><p>{selected.samples?.length||0} posiciones · {(selected.distance_m||0).toFixed(1)} m · {selected.measurement_type}</p>{selected.result_area_ha!=null&&<p>Área estimada: {selected.result_area_ha.toFixed(2)} ha</p>}{selected.status==='finished'&&selected.result_geometry&&permissions.manageParcels&&<button className="btn-secondary" onClick={()=>{setDraft({name:selected.name||'Lote medido',items:[{id:crypto.randomUUID(),kind:'parcel',geometry:selected.result_geometry,area_ha:selected.result_area_ha,team_id:context.teamId,visibility:'private'}]});setSelected(null);}}>Guardar perímetro como lote</button>}</>}{selected.kind==='parcel'&&<button className="btn-secondary" onClick={()=>doAction(async()=>{const file=polygonKmz(selected);const result=await sharing.share(file);if(result==='downloaded')setMessage('KMZ descargado. Adjuntalo como documento en WhatsApp.');})}><Download size={16}/> Compartir KMZ</button>}{selected.kind!=='track'&&<button className="btn-secondary" disabled={!permissions.edit} onClick={()=>{setDraft({name:selected.name||'',description:selected.description||'',crop:selected.crop||'',season:selected.season||'',items:[{...selected,name:''}]});setSelected(null);}}>Editar</button>}<button className="btn-secondary" disabled={!permissions.edit||busy} onClick={()=>doAction(async()=>{await mapStorage.remove(selected.id);setSelected(null);await refresh();},true)}><Trash2 size={16}/> Eliminar local</button></aside>}
+  {selected&&<aside className="map-feature-popup"><div className="popup-head"><div><h2>{selected.name||'Recorrido'}</h2><p>{selected.kind} · {selected.visibility||'privado'}</p></div><button className="map-popup-close" onClick={()=>setSelected(null)} aria-label="Cerrar">×</button></div>{selected.geometry&&selected.kind==='parcel'&&<p>Superficie: {(selected.area_ha||validateGeometry(selected.geometry)).toFixed(2)} ha</p>}{selected.crop&&<p>Cultivo: {selected.crop}</p>}{selected.season&&<p>Campaña: {selected.season}</p>}{selected.description&&<pre>{selected.description}</pre>}{selected.ID_UNICO&&<><p>ID_UNICO: {selected.ID_UNICO}</p><h3>Historial de labores</h3>{laborHistoryError&&<p role="alert">{laborHistoryError}</p>}{adapters.history?.listByLot&&(laborHistory.length?laborHistory.map(event=><p key={event.id}>{event.occurred_on} · {event.labor_type} · {event.executed_area_ha==null?'sin superficie ejecutada comparable':`${event.executed_area_ha} ha`}</p>):!laborHistoryError&&<p>Sin labores importadas para este lote.</p>)}</>}{selected.kind==='track'&&<><p>{selected.samples?.length||0} posiciones · {(selected.distance_m||0).toFixed(1)} m · {selected.measurement_type}</p>{selected.result_area_ha!=null&&<p>Área estimada: {selected.result_area_ha.toFixed(2)} ha</p>}{selected.status==='finished'&&selected.result_geometry&&permissions.manageParcels&&<button className="btn-secondary" onClick={()=>{setDraft({name:selected.name||'Lote medido',items:[{id:crypto.randomUUID(),kind:'parcel',geometry:selected.result_geometry,area_ha:selected.result_area_ha,team_id:context.teamId,visibility:'private'}]});setSelected(null);}}>Guardar perímetro como lote</button>}</>}{selected.kind==='parcel'&&<button className="btn-secondary" onClick={()=>doAction(async()=>{const file=polygonKmz(selected);const result=await sharing.share(file);if(result==='downloaded')setMessage('KMZ descargado. Adjuntalo como documento en WhatsApp.');})}><Download size={16}/> Compartir KMZ</button>}{selected.kind!=='track'&&<button className="btn-secondary" disabled={!permissions.edit||selected.official} onClick={()=>{setDraft({name:selected.name||'',description:selected.description||'',crop:selected.crop||'',season:selected.season||'',items:[{...selected,name:''}]});setSelected(null);}}>Editar</button>}{!selected.official&&<button className="btn-secondary" disabled={!permissions.edit||busy} onClick={()=>doAction(async()=>{await mapStorage.remove(selected.id);setSelected(null);await refresh();},true)}><Trash2 size={16}/> Eliminar local</button>}</aside>}
  </main>;
 }
 

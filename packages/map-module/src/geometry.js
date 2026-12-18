@@ -1,13 +1,23 @@
 import { area } from '@turf/area';
+import booleanValid from '@turf/boolean-valid';
 export const validCoordinate=(lng,lat)=>typeof lng==='number'&&typeof lat==='number'&&Number.isFinite(lng)&&Number.isFinite(lat)&&Math.abs(lng)<=180&&Math.abs(lat)<=90;
-const same=(a,b)=>a[0]===b[0]&&a[1]===b[1],cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
-function intersects(a,b,c,d){return cross(a,b,c)*cross(a,b,d)<=0&&cross(c,d,a)*cross(c,d,b)<=0&&Math.max(a[0],b[0])>=Math.min(c[0],d[0])&&Math.max(c[0],d[0])>=Math.min(a[0],b[0])&&Math.max(a[1],b[1])>=Math.min(c[1],d[1])&&Math.max(c[1],d[1])>=Math.min(a[1],b[1]);}
+const same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
 export function validateGeometry(geometry){
   if(geometry?.type==='Point'){if(!Array.isArray(geometry.coordinates)||geometry.coordinates.length!==2||!validCoordinate(...geometry.coordinates))throw Error('Las coordenadas deben estar en WGS84: longitud, latitud.');return 0;}
-  const ring=geometry?.coordinates?.[0];
-  if(geometry?.type!=='Polygon'||geometry.coordinates.length!==1||!Array.isArray(ring)||ring.length<4||ring.length>501||ring.some(p=>!Array.isArray(p)||p.length!==2||!validCoordinate(...p))||!same(ring[0],ring.at(-1)))throw Error('Usá polígonos simples cerrados, sin huecos, en coordenadas WGS84.');
-  for(let i=0;i<ring.length-1;i++){if(same(ring[i],ring[i+1])||Math.abs(ring[i][0]-ring[i+1][0])>=180)throw Error('Hay vértices repetidos o un cruce del antimeridiano.');for(let j=i+2;j<ring.length-1;j++){if(i===0&&j===ring.length-2)continue;if(intersects(ring[i],ring[i+1],ring[j],ring[j+1]))throw Error('El polígono se cruza o se toca a sí mismo. Corregí sus vértices.');}}
-  const hectares=area(geometry)/10000;if(!Number.isFinite(hectares)||hectares<0.0001)throw Error('El polígono no tiene una superficie válida.');return hectares;
+  if(!geometry||!['Polygon','MultiPolygon'].includes(geometry.type))throw Error('Usá polígonos o multipolígonos en coordenadas WGS84.');
+  const polygons=geometry.type==='Polygon'?[geometry.coordinates]:geometry.coordinates;
+  if(!Array.isArray(polygons)||!polygons.length)throw Error('La geometría no contiene polígonos.');
+  for(const polygon of polygons){
+    if(!Array.isArray(polygon)||!polygon.length)throw Error('El polígono no contiene un anillo exterior.');
+    for(const ring of polygon){
+      if(!Array.isArray(ring)||ring.length<4||ring.length>50001)throw Error('Cada anillo debe tener entre 4 y 50.001 coordenadas.');
+      const first=ring[0],last=ring.at(-1);
+      if(first?.[0]!==last?.[0]||first?.[1]!==last?.[1])throw Error('El anillo del polígono debe estar cerrado.');
+      if(ring.some(point=>!Array.isArray(point)||point.length<2||!validCoordinate(point[0],point[1])))throw Error('Las coordenadas deben estar en WGS84: longitud, latitud. Revisá el CRS del archivo.');
+    }
+  }
+  if(!booleanValid({type:'Feature',properties:{},geometry}))throw Error('El polígono es inválido: revisá cruces, huecos e islas.');
+  const hectares=area(geometry)/10000;if(!Number.isFinite(hectares)||hectares<0.0001)throw Error('El polígono tiene una superficie inválida.');return hectares;
 }
 export function distanceMeters(a,b){const rad=x=>x*Math.PI/180,h=Math.sin(rad(b.latitude-a.latitude)/2)**2+Math.cos(rad(a.latitude))*Math.cos(rad(b.latitude))*Math.sin(rad(b.longitude-a.longitude)/2)**2;return 12742017.6*Math.asin(Math.min(1,Math.sqrt(h)));}
 export function acceptPosition(position,previous,segment,seq,now=Date.now()) {const {latitude,longitude,accuracy}=position.coords||{},time=position.timestamp;if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||!Number.isFinite(accuracy)||accuracy<0||accuracy>50||!Number.isFinite(time)||time>now+5000||now-time>30000)return {error:'Esperando una posición reciente con precisión de 50 m o mejor.'};let drift=0;if(previous){const dt=(time-Date.parse(previous.recorded_at))/1000;if(dt<=0)return {error:'Se descartó una posición GPS repetida o fuera de orden.'};if(dt<2)return {skip:true};if(dt>120)segment=Math.max(segment,previous.segment+1);if(segment===previous.segment){const distance=distanceMeters(previous,{latitude,longitude});if(distance/dt>35)return {error:'Se descartó un salto de GPS. Esperando una señal estable.'};drift=Math.max(2,Math.sqrt(previous.accuracy**2+accuracy**2)*.7);if(distance<=drift)return {skip:true};}}return {sample:{id:crypto.randomUUID(),seq,segment,latitude,longitude,accuracy,recorded_at:new Date(time).toISOString(),distance_m:previous&&previous.segment===segment?Math.max(0,distanceMeters(previous,{latitude,longitude})-drift):0}};}
